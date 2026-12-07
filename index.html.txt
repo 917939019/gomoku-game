@@ -1,0 +1,199 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>欢乐五子棋 - 在线五子棋游戏</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f3ee;color:#26352e;
+font-family:Arial,"Microsoft YaHei",sans-serif;text-align:center}
+header{background:#203b30;color:white;padding:25px 12px}
+h1{margin:0;font-size:30px}
+header p{color:#c8d8cd;font-size:13px}
+main{max-width:680px;margin:25px auto;padding:15px}
+.panel{background:white;border-radius:16px;padding:17px;
+box-shadow:0 4px 18px #0000000d;margin-bottom:16px}
+select,button{padding:11px 16px;border-radius:9px;
+border:1px solid #ddd;background:white;font-size:15px;margin:5px}
+button{background:#315e48;color:white;border:0;cursor:pointer}
+button:hover{background:#244735}
+button:disabled{opacity:.4}
+#status{font-size:20px;font-weight:bold;margin:12px}
+#board{display:grid;grid-template-columns:repeat(15,1fr);
+width:min(100%,570px);aspect-ratio:1;margin:auto;
+background:#d9ad70;padding:7px;border-radius:5px;
+gap:0;touch-action:manipulation}
+.cell{position:relative;min-width:0;min-height:0;
+border:0;background:transparent;margin:0;padding:0;
+border-radius:0;display:flex;align-items:center;
+justify-content:center}
+.cell:before{content:"";position:absolute;width:100%;
+height:1px;background:#76512f}
+.cell:after{content:"";position:absolute;width:1px;
+height:100%;background:#76512f}
+.stone{width:76%;height:76%;border-radius:50%;
+z-index:1;box-shadow:1px 2px 3px #0005}
+.black{background:radial-gradient(at 30% 25%,#666,#111 65%)}
+.white{background:radial-gradient(at 30% 25%,white,#ddd 70%);
+border:1px solid #aaa}
+.cell.last .stone{outline:2px solid #d84c36;
+outline-offset:2px}
+.controls{display:flex;flex-wrap:wrap;justify-content:center}
+.info{color:#777;font-size:13px;line-height:1.8}
+footer{padding:20px;color:#888;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+<h1>♟ 欢乐五子棋</h1>
+<p>GOMOKU · THINK · PLAY · WIN</p>
+</header>
+<main>
+<div class="panel">
+  <select id="mode">
+    <option value="ai">人机对战</option>
+    <option value="two">双人对战</option>
+  </select>
+  <select id="level">
+    <option value="easy">简单难度</option>
+    <option value="normal" selected>中等难度</option>
+    <option value="hard">困难难度</option>
+  </select>
+  <div id="status">黑棋先行</div>
+  <div class="info">
+    黑棋：玩家一　|　白棋：玩家二 / 电脑<br>
+    已落子：<span id="count">0</span>
+  </div>
+</div>
+<div class="panel">
+  <div id="board"></div>
+  <div class="controls">
+    <button onclick="undo()">↶ 悔棋</button>
+    <button onclick="restart()">重新开始</button>
+  </div>
+  <p class="info">横向、纵向或斜向连成五子即可获胜</p>
+</div>
+<div class="panel">
+  <strong>游戏规则</strong>
+  <p class="info">黑棋先行，双方轮流落子。
+  任意方向连续五颗棋子即可获胜。</p>
+</div>
+</main>
+<footer>欢乐五子棋 · 休闲益智 · 适配手机与电脑</footer>
+<script>
+const N=15;
+let board=[],turn=1,over=false,history=[],last=-1;
+const el=id=>document.getElementById(id);
+function restart(){
+ board=Array(N*N).fill(0);
+ turn=1;over=false;history=[];last=-1;
+ render();update();
+}
+function render(){
+ const root=el("board");root.innerHTML="";
+ board.forEach((v,i)=>{
+  const b=document.createElement("button");
+  b.className="cell"+(i===last?" last":"");
+  if(v){
+   const s=document.createElement("span");
+   s.className="stone "+(v===1?"black":"white");
+   b.appendChild(s);
+  }
+  b.disabled=!!v||over;
+  b.onclick=()=>move(i);
+  root.appendChild(b);
+ });
+}
+function update(){
+ el("count").textContent=history.length;
+ el("status").textContent=over?
+ (turn===0?"平局！":(turn===1?"黑棋":"白棋")+"获胜！"):
+ (turn===1?"黑棋":"白棋")+"落子";
+}
+function win(i,p){
+ let r=Math.floor(i/N),c=i%N;
+ for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){
+  let count=1;
+  for(const sign of [-1,1]){
+   let y=r+dr*sign,x=c+dc*sign;
+   while(y>=0&&y<N&&x>=0&&x<N&&
+   board[y*N+x]===p){
+    count++;y+=dr*sign;x+=dc*sign;
+   }
+  }
+  if(count>=5)return true;
+ }
+ return false;
+}
+function move(i){
+ if(over||board[i])return;
+ board[i]=turn;history.push(i);last=i;
+ if(win(i,turn)){over=true;render();update();return}
+ if(history.length===N*N){over=true;turn=0;render();update();return}
+ turn=3-turn;render();update();
+ if(el("mode").value==="ai"&&turn===2&&!over){
+  setTimeout(aiMove,250);
+ }
+}
+function scoreAt(i,p){
+ board[i]=p;
+ let score=0;
+ for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){
+  let count=1,open=0;
+  for(const sign of [-1,1]){
+   let y=Math.floor(i/N)+dr*sign;
+   let x=i%N+dc*sign;
+   while(y>=0&&y<N&&x>=0&&x<N&&
+   board[y*N+x]===p){
+    count++;y+=dr*sign;x+=dc*sign;
+   }
+   if(y>=0&&y<N&&x>=0&&x<N&&board[y*N+x]===0)open++;
+  }
+  if(count>=5)score+=1000000;
+  else if(count===4)score+=open===2?100000:10000;
+  else if(count===3)score+=open===2?1000:150;
+  else if(count===2)score+=open===2?100:20;
+ }
+ board[i]=0;
+ return score;
+}
+function aiMove(){
+ if(over)return;
+ let candidates=[];
+ for(let i=0;i<N*N;i++){
+  if(board[i])continue;
+  let r=Math.floor(i/N),c=i%N;
+  let nearby=false;
+  for(let y=Math.max(0,r-2);y<=Math.min(N-1,r+2);y++)
+   for(let x=Math.max(0,c-2);x<=Math.min(N-1,c+2);x++)
+    if(board[y*N+x])nearby=true;
+  if(nearby||history.length===0){
+   let attack=scoreAt(i,2);
+   let defend=scoreAt(i,1);
+   let value=attack*1.05+defend;
+   if(el("level").value==="easy")value+=Math.random()*500;
+   if(el("level").value==="normal")value+=Math.random()*50;
+   candidates.push({i,value});
+  }
+ }
+ candidates.sort((a,b)=>b.value-a.value);
+ let choice=candidates[0];
+ if(choice)move(choice.i);
+}
+function undo(){
+ if(!history.length||over)return;
+ let steps=el("mode").value==="ai"&&history.length>=2?2:1;
+ while(steps--&&history.length){
+  board[history.pop()]=0;
+ }
+ turn=1;last=history.length?history[history.length-1]:-1;
+ render();update();
+}
+el("mode").onchange=restart;
+el("level").onchange=()=>{};
+restart();
+</script>
+</body>
+</html>
